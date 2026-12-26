@@ -1,57 +1,86 @@
 name: Docker Image CI
 
 on:
+  push:
+    branches: [main]
   release:
     types: [published]
+
+concurrency:
+  group: publish-container
+  queue: max
+
 permissions:
   contents: read
   packages: write
 
+env:
+  IMAGE: ghcr.io/tech1ndex/qrcode-generator
+
 jobs:
   buildx:
     runs-on: ubuntu-latest
-
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
     steps:
-      -
-        name: Checkout
-        uses: actions/checkout@v4
-      -
-        # Add support for more platforms with QEMU (optional)
-        # https://github.com/docker/setup-qemu-action
-        name: Set up QEMU
-        uses: docker/setup-qemu-action@v3
-      -
-        name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
-      -
-        name: Login to container registry
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+      - run: node --test
+      - name: Select release version
+        id: version
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          tag="$RELEASE_TAG"
+          if [[ -z "$tag" ]]; then
+            stable_tags=$(git tag --sort=-version:refname | awk '/^[0-9]+\.[0-9]+\.[0-9]+$/')
+            tag=$(git tag --points-at HEAD --sort=-version:refname | awk '/^[0-9]+\.[0-9]+\.[0-9]+$/ && !found++')
+            if [[ -z "$tag" ]]; then
+              latest=${stable_tags%%$'\n'*}
+              IFS=. read -r major minor patch <<< "${latest:-0.0.0}"
+              tag="$major.$minor.$((patch + 1))"
+            fi
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - name: Login to GHCR
         uses: docker/login-action@v3
         with:
+          registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-          registry: ghcr.io
-      -
-        name: Build and Push arm64
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
-          tags:
-            ghcr.io/tech1ndex/qrcode-generator:${{ github.event.release.tag_name }}-arm64
-          platforms: linux/arm64
-          push: true
-      -
-         name: Build and Push amd64
-         uses: docker/build-push-action@v6
-         with:
-          context: .
-          labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
-          tags: ghcr.io/tech1ndex/qrcode-generator:${{ github.event.release.tag_name }}-amd64
-          platforms: linux/amd64
-          push: true
-      -
-        name: Create and Push manifest
+      - name: Build and push architecture images
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
         run: |
-          docker buildx imagetools create -t ghcr.io/tech1ndex/qrcode-generator:latest \
-            ghcr.io/tech1ndex/qrcode-generator:${{ github.event.release.tag_name }}-amd64 \
-            ghcr.io/tech1ndex/qrcode-generator:${{ github.event.release.tag_name }}-arm64
+          for arch in amd64 arm64; do
+            docker buildx build --push --platform "linux/$arch" \
+              --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+              --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+              --tag "$IMAGE:$TAG-$arch" .
+          done
+          docker buildx imagetools create --tag "$IMAGE:$TAG" \
+            --tag "$IMAGE:latest" "$IMAGE:$TAG-amd64" "$IMAGE:$TAG-arm64"
+
+  release:
+    if: github.event_name == 'push'
+    needs: buildx
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.buildx.outputs.tag }}
+        run: |
+          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" --generate-notes
+          fi
