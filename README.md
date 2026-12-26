@@ -2,14 +2,14 @@
 [![Docker](https://img.shields.io/badge/Docker-Hub-blue)](https://hub.docker.com/r/bizzycolah/qrcode-generator)
 
 Basic docker container with a HTML/CSS/JS UI to generate a QR Code from a provided URL.
-Uses tailwind CSS and qrcode.js
+Uses local Tailwind CSS and qrcode.js assets. PNG export uses the browser's Canvas API.
 
 Latest version allows generating WIFI QR codes!
 
 Usage:
 ```
 docker build -t webserver .
-docker run -it --rm -d -p 8080:80 --name web webserver
+docker run -it --rm -d -p 8080:8080 --name web webserver
 ```
 
 I've also included a Docker Compose file so if you've got Docker Compose, you may also use these commands:
@@ -24,13 +24,13 @@ docker-compose up -d
 docker-compose down
 ```
 
+Run the offline unit tests with `node --test`.
+
 Libraries:
 
 QRCode-SVG: https://github.com/papnkukn/qrcode-svg
 
 TailwindCSS: https://github.com/tailwindlabs/tailwindcss
-
-CanvG: https://github.com/canvg/canvg
 
 Preview:
 

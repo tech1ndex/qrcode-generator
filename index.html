@@ -14,7 +14,7 @@
             font-family: 'Inter', sans-serif;
         }
 
-        svg {
+        #qrcode img {
             width: 256px;
             height: 256px;
         }
@@ -83,110 +83,13 @@
                     <a href="#" id="dlsvg" class="ml-2">SVG</a>
                 </div>
 
-                <canvas id="canv" style="display: none" width="512" height="512" />
+                <p id="status" role="status" class="text-sm mt-2"></p>
             </div>
         </div>
     </div>
 
     <script src="lib/qrcode.min.js"></script>
-    <script type="module">
-        import { Canvg } from 'https://cdn.skypack.dev/canvg@^4.0.0'
-        let lastQuery = 'https://google.com'
-
-        const size = document.getElementById('imgSize')
-
-        function genSvg(val) {
-            return new QRCode({
-                content: val,
-                container: 'svg-viewbox',
-                join: true,
-                width: size.value,
-                height: size.value
-            }).svg()
-        }
-
-        function genPng(val) {
-            const canvas = document.getElementById('canv')
-            canvas.width = size.value
-            canvas.height = size.value
-
-            const ctx = canvas.getContext('2d')
-            const svg = genSvg(val)
-
-            const rend = Canvg.fromString(ctx, svg)
-            rend.start()
-
-            return canvas.toDataURL('img/png')
-        }
-
-        // Wifi QR Code
-        // Format: WIFI:S:SSID_NAME;H:true;T:WPA2;P:PASSWORD;;
-
-        window.onload = () => {
-            // Check query params
-            const params = new Proxy(new URLSearchParams(window.location.search), {
-                get: (searchParams, prop) => searchParams.get(prop),
-            });
-            
-            let btn = document.getElementById("genBtn")
-            let link = document.getElementById("linkBox")
-            let qr = document.getElementById("qrcode");
-
-            let genWifiBtn = document.getElementById("genWifiBtn")
-            let ssidBox = document.getElementById("ssidBox")
-            let pwdBox = document.getElementById("pwdBox")
-
-            // Standard QR
-            btn.onclick = () => {
-                qr.innerHTML = genSvg(link.value)
-                lastQuery = link.value
-            }
-
-            // Wifi QR
-            genWifiBtn.onclick = () => {
-                const ssid = ssidBox.value
-                const pwd = pwdBox.value
-
-                const wifi = `WIFI:S:${ssid};H:true;T:WPA2;P:${pwd};;`
-                qr.innerHTML = genSvg(wifi)
-                lastQuery = wifi
-            }
-
-            const qlink = params.link
-            if(qlink && qlink.trim() !== '') {
-                link.value = qlink
-
-                qr.innerHTML = genSvg(qlink)
-                lastQuery = qlink
-            }
-            else
-                qr.innerHTML = genSvg('https://google.com')
-            
-            // Download
-            var dlPng = document.getElementById('dlpng')
-            var dlSvg = document.getElementById('dlsvg')
-
-            dlPng.onclick = () => {
-                var link = document.createElement('a')
-
-                link.download = `${encodeURI(lastQuery)}.png`
-                link.href = genPng(lastQuery)
-
-                link.click()
-            }
-
-            dlSvg.onclick = () => {
-                const svgBlob = new Blob([genSvg(lastQuery)], {type:"image/svg+xml;charset=utf-8"})
-                const svgUrl = URL.createObjectURL(svgBlob)
-
-                let link = document.createElement('a')
-                link.download = `${encodeURI(lastQuery)}.svg`
-                link.href = svgUrl
-
-                link.click()
-            }
-        }
-    </script>
+    <script type="module" src="js/app.mjs"></script>
 </body>
 
 </html>
